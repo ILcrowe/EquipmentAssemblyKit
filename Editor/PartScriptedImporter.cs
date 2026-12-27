@@ -8,7 +8,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
     /// .part 확장자 파일을 PartInfo SO로 임포트한다.
     /// GUID 기반 직렬화로 에셋 참조를 세션 간 보존한다.
     /// </summary>
-    [ScriptedImporter(4, "part")]
+    [ScriptedImporter(5, "part")]
     public class PartScriptedImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -18,11 +18,12 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
             if (!string.IsNullOrEmpty(json))
             {
-                EquipmentGuidSerializer.FromJsonOverwrite(json, partInfo);
+                EquipmentGuidSerializer.FromJsonOverwrite(json, partInfo, ctx);
             }
 
             partInfo.name = System.IO.Path.GetFileNameWithoutExtension(ctx.assetPath);
             ctx.AddObjectToAsset("main", partInfo);
+            ctx.SetMainObject(partInfo);
         }
     }
 }

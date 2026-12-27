@@ -2,7 +2,8 @@
     "name": "EquipmentAssemblyKit.Editor.Tests",
     "rootNamespace": "",
     "references": [
-        "EquipmentAssemblyKit"
+        "EquipmentAssemblyKit",
+        "EquipmentAssemblyKit.Editor"
     ],
     "includePlatforms": [
         "Editor"

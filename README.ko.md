@@ -48,6 +48,15 @@ Create > lLcroweTool/Equipment/Part Info         → 파츠 SO
 - `EquipmentInfo.rootSlots`에 슬롯 추가 → 각 슬롯의 `acceptedTags`에 받을 태그 지정 (예: `barrel`)
 - `PartInfo.partTags`에 파츠 태그 지정 (예: `barrel`) → `contribution.visualPrefab`에 외형 Renderer 지정
 
+#### 장비 어셈블러와 파일
+
+유니티의 `lLcroweTool > EquipmentTool > EquipmentInfoWindowEditor`에서 장비 어셈블러를 연다.
+
+- `.part`는 `PartInfo`로, `.equipment`는 `EquipmentInfo`로 가져온다. 에셋 참조는 GUID와 파일 내부 식별자로 복원한다. `useCoreSlots`를 켜면 코어 파츠의 `childSlots`에서 루트 슬롯을 읽는다.
+- `EquipmentSourceBatch`로 파츠를 먼저 저장하고 `Import()`를 호출한다. 가져온 파츠로 완성품을 구성해 다시 `Import()`를 호출한 뒤 참조를 확인하고 `Commit()`을 호출한다. 중간에 실패하면 `Dispose()`에서 원래 파일을 복구한다.
+- 프로젝트 전용 탭은 편집기 어셈블리에서 `IEquipmentProjectPage`를 구현한다. `IEquipmentProjectAssetScope`로 전용 경로를 지정하면 공용 탭에서 해당 경로를 편집하지 않는다. 추가 정보는 `projectData`에 담고 프로젝트 코드에서 해석한다.
+- 초안에서 `AssemblyAssembler.TrySetPart`에 루트 슬롯과 장착 목록, `mount/side` 같은 경로를 넘긴다. 파츠 대신 `null`을 넘기면 뺀다. 교체한 뒤에도 맞는 하위 파츠는 남는다.
+
 ### 2. 런타임 조립
 
 ```csharp

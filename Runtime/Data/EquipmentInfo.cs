@@ -24,5 +24,11 @@ namespace lLCroweTool.EquipmentAssemblyKit
         /// 조립에 사용된 코어 파츠 참조
         /// </summary>
         public PartInfo assembledCore;
+
+        [Tooltip("코어 파츠의 하위 슬롯을 이 장비의 루트 슬롯으로 사용")]
+        public bool useCoreSlots;
+
+        // 전용 편집기가 해석하는 부가 정보. 공용 모듈은 게임별 필드를 알 필요가 없다.
+        [HideInInspector] public string projectData;
     }
 }

@@ -19,6 +19,9 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
         // ── 탭 ──
         enum MainTab { Assembly, Workshop }
+        private readonly List<IEquipmentProjectPage> projectPageList = new List<IEquipmentProjectPage>();
+        private string[] projectTitleArray;
+        private int projectPageIndex;
 
         // ── 데이터 ──
         private List<EquipmentInfo> dataList = new List<EquipmentInfo>();
@@ -92,6 +95,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
         private void OnEnable()
         {
             wantsMouseMove = true;
+            DiscoverProjectPages();
             RefreshDataList();
 
             // 범용 모듈 초기화
@@ -111,7 +115,45 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
         private void OnDisable()
         {
+            foreach (IEquipmentProjectPage page in projectPageList)
+            {
+                try { page.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception); }
+            }
+            projectPageList.Clear();
             viewport.Dispose();
+        }
+
+        private void DiscoverProjectPages()
+        {
+            foreach (System.Type type in TypeCache.GetTypesDerivedFrom<IEquipmentProjectPage>())
+            {
+                if (type.IsAbstract || type.ContainsGenericParameters) continue;
+                try { projectPageList.Add((IEquipmentProjectPage)System.Activator.CreateInstance(type, true)); }
+                catch (System.Exception exception) { Debug.LogException(exception); }
+            }
+            projectPageList.Sort((left, right) => left.Order != right.Order
+                ? left.Order.CompareTo(right.Order) : string.CompareOrdinal(left.Title, right.Title));
+            projectTitleArray = new string[projectPageList.Count + 1];
+            for (int index = 0; index < projectPageList.Count; index++)
+                projectTitleArray[index] = projectPageList[index].Title;
+            projectTitleArray[projectPageList.Count] = "공용";
+            projectPageIndex = 0;
+        }
+
+        private bool IsProjectAsset(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            foreach (IEquipmentProjectPage page in projectPageList)
+                if (page is IEquipmentProjectAssetScope scope && scope.OwnsAsset(path)) return true;
+            return false;
+        }
+
+        private bool CanWriteCommonAsset(string path)
+        {
+            if (!IsProjectAsset(path)) return true;
+            EditorUtility.DisplayDialog("저장 위치 확인", "이 폴더의 자료는 전용 탭에서 편집합니다. 공용 자료는 다른 폴더에 저장하세요.", "확인");
+            return false;
         }
 
         private void OnFocus()
@@ -126,6 +168,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             for (int i = 0; i < guids.Length; i++)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (IsProjectAsset(path)) continue;
                 var asset = AssetDatabase.LoadAssetAtPath<EquipmentInfo>(path);
                 if (asset != null) dataList.Add(asset);
             }
@@ -135,6 +178,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             for (int i = 0; i < partGuids.Length; i++)
             {
                 string path = AssetDatabase.GUIDToAssetPath(partGuids[i]);
+                if (IsProjectAsset(path)) continue;
                 var asset = AssetDatabase.LoadAssetAtPath<PartInfo>(path);
                 if (asset != null) partDataList.Add(asset);
             }
@@ -151,6 +195,39 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
         private void OnGUI()
         {
+            if (projectPageList.Count > 0)
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                {
+                    int next = GUILayout.Toolbar(projectPageIndex, projectTitleArray, EditorStyles.toolbarButton,
+                        GUILayout.Width(90f * projectTitleArray.Length));
+                    if (next != projectPageIndex)
+                    {
+                        GUI.FocusControl(null);
+                        projectPageIndex = next;
+                        GUIUtility.ExitGUI();
+                    }
+                }
+                if (projectPageIndex < projectPageList.Count)
+                {
+                    projectPageList[projectPageIndex].Draw();
+                    return;
+                }
+                // 외부에서 SetLoadData로 넘기거나 선택 후 전용 폴더로 옮긴 원본도 공용 편집 대상에서 제외.
+                if (mainEquipment != null && IsProjectAsset(AssetDatabase.GetAssetPath(mainEquipment)))
+                {
+                    mainEquipment = null;
+                    mainSerializedObj = null;
+                    wsIsDirty = false;
+                }
+                if (selectedEquipment != null && IsProjectAsset(AssetDatabase.GetAssetPath(selectedEquipment)))
+                {
+                    selectedEquipment = null;
+                    selectedCore = null;
+                    equipped.Clear();
+                    asmIsDirty = false;
+                }
+            }
             if (needRecompute && selectedCore != null)
             {
                 RecomputeStats();
@@ -3007,6 +3084,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
                 return;
             }
 
+            if (!CanWriteCommonAsset(relativePath)) return;
             var newAsset = ScriptableObject.CreateInstance<EquipmentInfo>();
             newAsset.equipmentInfo.id = System.IO.Path.GetFileNameWithoutExtension(absolutePath);
             newAsset.equipmentInfo.displayName = newAsset.equipmentInfo.id;
@@ -3126,6 +3204,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
                 return;
             }
 
+            if (!CanWriteCommonAsset(relativePath)) return;
             var newAsset = ScriptableObject.CreateInstance<PartInfo>();
             newAsset.contribution = new PartContribution();
 
@@ -3223,6 +3302,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
             string savePath = EditorUtility.SaveFilePanel("JSON 내보내기", "", defaultName, "json");
             if (string.IsNullOrEmpty(savePath)) return;
+            if (!CanWriteCommonAsset(AbsoluteToUnityPath(savePath))) return;
 
             System.IO.File.WriteAllText(savePath, json, System.Text.Encoding.UTF8);
             AddLog($"JSON 내보내기: {defaultName}");
@@ -3247,6 +3327,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
                 return;
             }
 
+            if (!CanWriteCommonAsset(relativePath)) return;
             var newAsset = ScriptableObject.CreateInstance<PartInfo>();
             EquipmentGuidSerializer.FromJsonOverwrite(json, newAsset);
 

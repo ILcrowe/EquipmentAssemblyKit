@@ -10,6 +10,10 @@ namespace lLCroweTool.EquipmentAssemblyKit
     [CreateAssetMenu(fileName = "New PartInfo", menuName = "lLcroweTool/Equipment/Part Info")]
     public class PartInfo : ScriptableObject
     {
+        [Tooltip("게임에서 유지하는 파츠 식별자. 파일 이름이나 표시 이름과 독립적")]
+        public string id;
+        public string displayName;
+
         [Header("파츠 분류")]
         [PartTag]
         public string[] partTags = new string[0];
@@ -17,6 +21,8 @@ namespace lLCroweTool.EquipmentAssemblyKit
         [Header("기본 정보")]
         public float weight;
         public Sprite icon;
+        [Tooltip("2D 조립 미리보기에 쓰는 원본 그림")]
+        public Sprite sprite;
 
         [Header("하위 슬롯 (재귀)")]
         public PartSlot[] childSlots = new PartSlot[0];
@@ -26,5 +32,7 @@ namespace lLCroweTool.EquipmentAssemblyKit
 
         [Header("조립 상태 (에디터 하위 조립 결과)")]
         public SlotPartEntry[] assembledChildParts = new SlotPartEntry[0];
+
+        [HideInInspector] public string projectData;
     }
 }

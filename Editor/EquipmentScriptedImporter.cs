@@ -8,7 +8,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
     /// .equipment 확장자 파일을 EquipmentInfo SO로 임포트한다.
     /// GUID 기반 직렬화로 에셋 참조를 세션 간 보존한다.
     /// </summary>
-    [ScriptedImporter(4, "equipment")]
+    [ScriptedImporter(5, "equipment")]
     public class EquipmentScriptedImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -18,11 +18,17 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
             if (!string.IsNullOrEmpty(json))
             {
-                EquipmentGuidSerializer.FromJsonOverwrite(json, equipmentInfo);
+                EquipmentGuidSerializer.FromJsonOverwrite(json, equipmentInfo, ctx);
+                if (equipmentInfo.useCoreSlots && equipmentInfo.assembledCore != null)
+                {
+                    var slots = equipmentInfo.assembledCore.childSlots;
+                    equipmentInfo.rootSlots = slots != null ? (PartSlot[])slots.Clone() : System.Array.Empty<PartSlot>();
+                }
             }
 
             equipmentInfo.name = System.IO.Path.GetFileNameWithoutExtension(ctx.assetPath);
             ctx.AddObjectToAsset("main", equipmentInfo);
+            ctx.SetMainObject(equipmentInfo);
         }
     }
 }

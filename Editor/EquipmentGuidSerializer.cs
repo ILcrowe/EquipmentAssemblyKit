@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using UnityEditor;
+using UnityEditor.AssetImporters;
 using UnityEngine;
 
 namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
@@ -29,12 +31,25 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
         // 직렬화 시 무시할 어트리뷰트
         static readonly Type nonSerializedType = typeof(NonSerializedAttribute);
+        // 세션마다 달라지는 번호는 원본에 남기지 않는다. 문자열 안의 이스케이프된 따옴표는 일치하지 않는다.
+        static readonly Regex InstanceId = new Regex(@"(""instanceID""\s*:\s*)-?\d+", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// SO를 JSON으로 직렬화한다. UnityEngine.Object 참조는 GUID로 저장된다.
         /// </summary>
         public static string ToJson(ScriptableObject so, bool prettyPrint = true)
         {
+            // 가져올 때 코어에서 펼친 슬롯을 완성품 파일에 중복해서 기록하지 않는다.
+            if (so is EquipmentInfo equipment && equipment.useCoreSlots && equipment.rootSlots?.Length > 0)
+            {
+                var source = UnityEngine.Object.Instantiate(equipment);
+                try
+                {
+                    source.rootSlots = Array.Empty<PartSlot>();
+                    return ToJson(source, prettyPrint);
+                }
+                finally { UnityEngine.Object.DestroyImmediate(source); }
+            }
             // 1. 기본 JSON (instanceID 포함)
             string baseJson = JsonUtility.ToJson(so, prettyPrint);
 
@@ -52,19 +67,20 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             var container = new AssetRefContainer { r = refs.ToArray() };
             string refsJson = JsonUtility.ToJson(container, false);
 
-            return InjectVersionAndRefs(baseJson, refsJson, prettyPrint);
+            return InjectVersionAndRefs(InstanceId.Replace(baseJson, "${1}0"), refsJson, prettyPrint);
         }
 
         /// <summary>
         /// GUID 기반 JSON에서 SO를 복원한다. 구버전(instanceID 전용) JSON도 호환된다.
         /// </summary>
         public static void FromJsonOverwrite(string json, ScriptableObject so)
-        {
-            // 1. 기본 데이터 복원 (Object 참조는 instanceID=0이면 null)
-            JsonUtility.FromJsonOverwrite(json, so);
+            => FromJsonOverwrite(json, so, null);
 
-            // 2. __assetRefs 추출
+        internal static void FromJsonOverwrite(string json, ScriptableObject so, AssetImportContext context)
+        {
             var container = ExtractAssetRefs(json);
+            // 구버전의 참조 표가 없을 때만 기존 번호를 그대로 사용한다.
+            JsonUtility.FromJsonOverwrite(container == null ? json : InstanceId.Replace(json, "${1}0"), so);
             if (container == null || container.r == null || container.r.Length == 0)
                 return;
 
@@ -80,6 +96,8 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
                     continue;
                 }
 
+                if (context != null && assetPath != context.assetPath)
+                    context.DependsOnArtifact(assetPath);
                 UnityEngine.Object asset = LoadAssetByFileID(assetPath, entry.f);
                 if (asset == null)
                 {
@@ -254,46 +272,36 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
         static void SetFieldByPath(object root, string path, UnityEngine.Object value)
         {
             // path 예: "contribution.visualPrefab", "childSlots[0].connectVisualPrefab", "contribution.sounds[2]"
-            var segments = ParsePath(path);
-            object current = root;
+            if (!Assign(root, ParsePath(path), 0, value))
+                Debug.LogWarning($"[GuidSerializer] 참조 복원 실패: {path}");
+        }
 
-            for (int i = 0; i < segments.Count - 1; i++)
+        // PartSlot과 SlotPartEntry는 값 형식이다. 배열에서 읽은 사본을 고친 뒤 부모까지 되써야 한다.
+        static bool Assign(object owner, List<PathSegment> segments, int index, object value)
+        {
+            if (owner == null || index >= segments.Count) return false;
+            PathSegment segment = segments[index];
+            FieldInfo field = FindField(owner.GetType(), segment.name);
+            if (field == null) return false;
+            Array array = null;
+            Type type = field.FieldType;
+            if (segment.index >= 0)
             {
-                current = ResolveSegment(current, segments[i]);
-                if (current == null)
-                {
-                    Debug.LogWarning($"[GuidSerializer] 경로 탐색 실패: {path} (segment: {segments[i].name})");
-                    return;
-                }
+                array = field.GetValue(owner) as Array;
+                if (array == null || segment.index >= array.Length) return false;
+                type = type.GetElementType();
             }
-
-            // 마지막 세그먼트에 값 할당
-            var last = segments[segments.Count - 1];
-
-            if (last.index >= 0)
+            if (index + 1 < segments.Count)
             {
-                // 배열 요소
-                var field = FindField(current.GetType(), last.name);
-                if (field == null) return;
-                var arr = field.GetValue(current) as Array;
-                if (arr != null && last.index < arr.Length)
-                {
-                    arr.SetValue(value, last.index);
-                    // struct인 경우 부모에 다시 할당
-                    if (current.GetType().IsValueType)
-                        PropagateStructChange(root, segments, current);
-                }
+                object child = array == null ? field.GetValue(owner) : array.GetValue(segment.index);
+                if (!Assign(child, segments, index + 1, value)) return false;
+                if (!type.IsValueType) return true;
+                value = child;
             }
-            else
-            {
-                // 일반 필드
-                var field = FindField(current.GetType(), last.name);
-                if (field == null) return;
-                field.SetValue(current, value);
-                // struct인 경우 부모에 다시 할당
-                if (current.GetType().IsValueType)
-                    PropagateStructChange(root, segments, current);
-            }
+            if (!type.IsInstanceOfType(value)) return false;
+            if (array == null) field.SetValue(owner, value);
+            else array.SetValue(value, segment.index);
+            return true;
         }
 
         #endregion
@@ -335,36 +343,6 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             }
 
             return result;
-        }
-
-        static object ResolveSegment(object obj, PathSegment seg)
-        {
-            if (obj == null) return null;
-
-            var field = FindField(obj.GetType(), seg.name);
-            if (field == null) return null;
-
-            object val = field.GetValue(obj);
-
-            if (seg.index >= 0)
-            {
-                var arr = val as Array;
-                if (arr != null && seg.index < arr.Length)
-                    return arr.GetValue(seg.index);
-                return null;
-            }
-
-            return val;
-        }
-
-        // struct 변경 전파: struct를 수정한 후 부모 체인에 다시 할당
-        static void PropagateStructChange(object root, List<PathSegment> segments, object modifiedValue)
-        {
-            // 단순화: ScriptedImporter 시나리오에서 struct는 최대 2단계 깊이
-            // 일반적으로 PartSlot (struct)이 childSlots[i]에 있는 케이스
-            // JsonUtility.FromJsonOverwrite 이후 reflection으로 값을 설정하므로
-            // struct copy 문제는 배열 요소에서만 발생
-            // 이 케이스는 SetFieldByPath에서 Array.SetValue로 직접 처리됨
         }
 
         #endregion
@@ -447,7 +425,6 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             if (firstBrace < 0) return json;
 
             string indent = prettyPrint ? "\n    " : "";
-            string separator = prettyPrint ? ",\n" : ",";
             string prefix = json.Substring(0, firstBrace + 1);
             string rest = json.Substring(firstBrace + 1);
 
