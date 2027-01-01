@@ -4,7 +4,7 @@
 
 태그 기반 **모듈러 파츠 조립 시스템**. 슬롯에 태그로 파츠를 끼워 장비/차량/로봇 등을 조립하고, 비주얼이 자동으로 따라붙으며, 스탯이 합산되는 제네릭 인프라다.
 
-- **외부 모듈 의존 0** — UnityEngine만 참조. 어느 프로젝트에든 그대로 들어간다.
+- **런타임 외부 의존 0** — UnityEngine만 참조(편집기 창은 `com.llcrowe.editor-tool-kit`을 쓴다). 어느 프로젝트에든 그대로 들어간다.
 - **게임 비종속** — 스탯/버프/전투 같은 게임별 로직은 **컴포지션(Action 콜백) + partial 확장**으로 연결한다.
 
 ---
@@ -32,7 +32,7 @@
 
 ## 설치
 
-`.unitypackage` Import 또는 폴더를 `Packages/` / `Assets/`에 복사. asmdef(`EquipmentAssemblyKit`)가 자동 인식된다. 외부 의존이 없어 추가 패키지 불필요.
+`.unitypackage` Import 또는 폴더를 `Packages/` / `Assets/`에 복사. asmdef(`EquipmentAssemblyKit`)가 자동 인식된다. 런타임은 추가 패키지가 필요 없고, 편집기 창에는 `com.llcrowe.editor-tool-kit`이 필요하다.
 
 ---
 
@@ -55,6 +55,7 @@ Create > lLcroweTool/Equipment/Part Info         → 파츠 SO
 - `.part`는 `PartInfo`로, `.equipment`는 `EquipmentInfo`로 가져온다. 에셋 참조는 GUID와 파일 내부 식별자로 복원한다. `useCoreSlots`를 켜면 코어 파츠의 `childSlots`에서 루트 슬롯을 읽는다.
 - `EquipmentSourceBatch`로 파츠를 먼저 저장하고 `Import()`를 호출한다. 가져온 파츠로 완성품을 구성해 다시 `Import()`를 호출한 뒤 참조를 확인하고 `Commit()`을 호출한다. 중간에 실패하면 `Dispose()`에서 원래 파일을 복구한다.
 - 프로젝트 전용 탭은 편집기 어셈블리에서 `IEquipmentProjectPage`를 구현한다. `IEquipmentProjectAssetScope`로 전용 경로를 지정하면 공용 탭에서 해당 경로를 편집하지 않는다. 추가 정보는 `projectData`에 담고 프로젝트 코드에서 해석한다.
+- 창 전체를 나누어 쓰는 탭은 `IEquipmentProjectLayoutPage`를 구현하고, 넘겨받은 `EquipmentPageFrame`으로 왼쪽 목록·미리보기·아래 띠·값 칸의 자리를 받는다.
 - 초안에서 `AssemblyAssembler.TrySetPart`에 루트 슬롯과 장착 목록, `mount/side` 같은 경로를 넘긴다. 파츠 대신 `null`을 넘기면 뺀다. 교체한 뒤에도 맞는 하위 파츠는 남는다.
 
 ### 2. 런타임 조립

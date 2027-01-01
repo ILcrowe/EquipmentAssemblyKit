@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using EditorToolKit;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -27,6 +28,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
         public const float VIEWPORT_MIN_HEIGHT = 120f;
         public const float VIEWPORT_MAX_HEIGHT = 600f;
         public const float MARKER_RADIUS = 0.08f;
+        private const float FieldOfView = 30f;
 
         // ── 프리뷰 ──
         public PreviewRenderUtility Preview { get; private set; }
@@ -53,11 +55,10 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
         {
             if (Preview != null) return;
             Preview = new PreviewRenderUtility();
-            Preview.camera.fieldOfView = 30f;
+            Preview.camera.fieldOfView = FieldOfView;
             Preview.camera.nearClipPlane = 0.01f;
             Preview.camera.farClipPlane = 100f;
             Preview.camera.clearFlags = CameraClearFlags.SolidColor;
-            Preview.camera.backgroundColor = new Color(0.05f, 0.07f, 0.1f);
 
             Preview.lights[0].intensity = 1.2f;
             Preview.lights[0].transform.rotation = Quaternion.Euler(40f, 40f, 0f);
@@ -164,6 +165,29 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             }
         }
 
+        /// <summary>월드 자리가 rect 안 어디에 보이는지. 카메라를 옮기기 전에도 쓸 수 있다. 카메라 뒤면 false.</summary>
+        public bool TryProject(Rect rect, Vector3 world, out Vector2 gui)
+        {
+            Vector3 local = Quaternion.Inverse(GetCameraRotation()) * (world - pan);
+            gui = rect.center;
+            float depth = local.z + zoom;
+            if (!is2D && depth <= 0.01f) return false;
+            float scale = PixelsPerUnit(rect, depth);
+            gui += new Vector2(local.x, -local.y) * scale;
+            return true;
+        }
+
+        /// <summary>world에 있는 것을 화면에서 pixels만큼 끌었을 때의 월드 이동량.</summary>
+        public Vector3 ScreenToWorldShift(Rect rect, Vector3 world, Vector2 pixels)
+        {
+            Quaternion rotation = GetCameraRotation();
+            float scale = PixelsPerUnit(rect, (Quaternion.Inverse(rotation) * (world - pan)).z + zoom);
+            return rotation * new Vector3(pixels.x, -pixels.y, 0f) / scale;
+        }
+
+        private float PixelsPerUnit(Rect rect, float depth) => is2D ? rect.height / zoom
+            : rect.height * 0.5f / (Mathf.Tan(FieldOfView * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.01f, depth));
+
         /// <summary>현재 카메라 회전 Quaternion을 반환한다.</summary>
         public Quaternion GetCameraRotation()
         {
@@ -188,7 +212,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
             if (Preview == null)
             {
-                EditorGUI.DrawRect(rect, new Color(0.05f, 0.07f, 0.1f));
+                EditorGUI.DrawRect(rect, ToolSkin.View);
                 EditorGUI.LabelField(rect, "프리뷰 초기화 실패", EditorStyles.centeredGreyMiniLabel);
                 return rect;
             }
@@ -217,8 +241,14 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             // 마우스 입력 처리 (리사이즈 중 제외)
             if (!isResizingViewport)
                 HandleViewportInput(rect, excludeRect);
+            if (Event.current.type != EventType.Repaint)
+            {
+                onGUIOverlay?.Invoke(rect);
+                return;
+            }
 
             // 카메라 설정 + 렌더
+            Preview.camera.backgroundColor = ToolSkin.View;
             Preview.BeginPreview(rect, GUIStyle.none);
             SetupCamera();
             Preview.camera.Render();
@@ -251,7 +281,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
                 alignment = TextAnchor.UpperRight,
                 normal = { textColor = new Color(1f, 1f, 1f, 0.4f) }
             };
-            GUI.Label(new Rect(rect.xMax - 30, rect.y + 2, 26, 14), modeLabel, modeStyle);
+            GUI.Label(new Rect(rect.xMax - 32, rect.yMax - 16, 26, 14), modeLabel, modeStyle);
         }
 
         // ============================
@@ -286,10 +316,13 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
         private void HandleViewportInput(Rect rect, Rect excludeRect = default)
         {
             Event e = Event.current;
-            if (!rect.Contains(e.mousePosition)) return;
-            if (excludeRect.width > 0 && excludeRect.Contains(e.mousePosition)) return;
-
             int controlId = GUIUtility.GetControlID(FocusType.Passive);
+            // 끌다가 밖에서 놓아도 놓은 것을 알아야 한다.
+            if (GUIUtility.hotControl != controlId)
+            {
+                if (!rect.Contains(e.mousePosition)) return;
+                if (excludeRect.width > 0 && excludeRect.Contains(e.mousePosition)) return;
+            }
 
             switch (e.type)
             {
@@ -419,14 +452,14 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
 
         private void DrawEmptyViewport(Rect rect)
         {
-            EditorGUI.DrawRect(rect, new Color(0.05f, 0.07f, 0.1f));
+            EditorGUI.DrawRect(rect, ToolSkin.View);
             float b = 1f;
             Color bc = new Color(0.15f, 0.2f, 0.25f);
             EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, b), bc);
             EditorGUI.DrawRect(new Rect(rect.x, rect.yMax - b, rect.width, b), bc);
             EditorGUI.DrawRect(new Rect(rect.x, rect.y, b, rect.height), bc);
             EditorGUI.DrawRect(new Rect(rect.xMax - b, rect.y, b, rect.height), bc);
-            EditorGUI.LabelField(rect, "visualPrefab을 설정하면 프리뷰가 표시됩니다",
+            EditorGUI.LabelField(rect, "그림 프리팹을 넣으면 미리보기가 나옵니다",
                 EditorStyles.centeredGreyMiniLabel);
         }
 
@@ -439,7 +472,7 @@ namespace lLCroweTool.EquipmentAssemblyKit.EditorOnly
             float size = 30f;
             float padding = 34f;
             Vector2 center = new Vector2(viewportRect.xMax - padding - size * 0.5f,
-                viewportRect.y + padding + size * 0.5f);
+                viewportRect.yMax - padding - size * 0.5f);
 
             Quaternion camRot = GetCameraRotation();
             Matrix4x4 viewMatrix = Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(camRot), Vector3.one);

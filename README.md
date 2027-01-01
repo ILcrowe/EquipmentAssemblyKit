@@ -4,7 +4,7 @@
 
 A tag-based **modular part assembly system** for Unity. Snap parts into slots by tag to assemble equipment / vehicles / robots — visuals auto-attach and stats aggregate. A generic, reusable infrastructure.
 
-- **Zero external dependency** — references only `UnityEngine`. Drops into any project as-is.
+- **Zero runtime dependency** — references only `UnityEngine` (the editor window uses `com.llcrowe.editor-tool-kit`). Drops into any project as-is.
 - **Game-agnostic** — game-specific logic (stats / buffs / combat) hooks in via **composition (Action callbacks) + partial extension**.
 
 ---
@@ -32,7 +32,7 @@ A tag-based **modular part assembly system** for Unity. Snap parts into slots by
 
 ## Installation
 
-Import the `.unitypackage`, or copy the folder into `Packages/` or `Assets/`. The asmdef (`EquipmentAssemblyKit`) is auto-detected. No extra packages required (zero dependency).
+Import the `.unitypackage`, or copy the folder into `Packages/` or `Assets/`. The asmdef (`EquipmentAssemblyKit`) is auto-detected. The runtime needs no extra packages; the editor window needs `com.llcrowe.editor-tool-kit`.
 
 ---
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.1.0] - 2027-01-01
+
+### Added
+
+- `IEquipmentProjectLayoutPage` and `EquipmentPageFrame`: a project page can lay out the whole window (list, preview with a bottom strip, value column) and share the window tabs.
+- `EquipmentPictureStage`, `EquipmentBrowser` and `EquipmentPropertyRows` for project pages that draw layered sprites, picture lists and serialized value rows.
+- `EditorViewport.TryProject` and `EditorViewport.ScreenToWorldShift`.
+
+### Changed
+
+- Rebuilt the assembly window on Editor Tool Kit: picture list on the left, large preview with matching parts below, value rows with per-value revert on the right.
+- Part contribution values are now written with Save like every other value, instead of immediately.
+- Changing or removing the core counts as an unsaved change.
+- The Editor assembly now depends on `com.llcrowe.editor-tool-kit`. The runtime assembly still references only UnityEngine.
+
+### Fixed
+
+- Releasing the mouse outside the preview no longer leaves the preview drag active.
+
 ## [1.0.0] - 2026-08-17
 
 ### Added

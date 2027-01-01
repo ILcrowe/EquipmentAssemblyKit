@@ -2,7 +2,8 @@
     "name": "EquipmentAssemblyKit.Editor",
     "rootNamespace": "",
     "references": [
-        "EquipmentAssemblyKit"
+        "EquipmentAssemblyKit",
+        "EditorToolKit.Editor"
     ],
     "includePlatforms": [
         "Editor"
